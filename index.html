@@ -1,0 +1,241 @@
+<!doctype html>
+<html lang="pl">
+  <head>
+    <title>Miejskie Wyspy Chłodu w Polsce</title>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+
+    <!-- 1. Biblioteka Leaflet (CSS i JS) -->
+    <link
+      rel="stylesheet"
+      href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"
+    />
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+
+    <!-- 2. Wtyczka Leaflet.markercluster (grupowanie punktów) -->
+    <link
+      rel="stylesheet"
+      href="https://unpkg.com/leaflet.markercluster@1.5.3/dist/MarkerCluster.css"
+    />
+    <link
+      rel="stylesheet"
+      href="https://unpkg.com/leaflet.markercluster@1.5.3/dist/MarkerCluster.Default.css"
+    />
+    <script src="https://unpkg.com/leaflet.markercluster@1.5.3/dist/leaflet.markercluster.js"></script>
+
+    <!-- 3. Wtyczka Leaflet Control Geocoder (wyszukiwarka miast i adresów) -->
+    <link
+      rel="stylesheet"
+      href="https://unpkg.com/leaflet-control-geocoder@2.4.0/dist/Control.Geocoder.css"
+    />
+    <script src="https://unpkg.com/leaflet-control-geocoder@2.4.0/dist/Control.Geocoder.js"></script>
+
+    <!-- 4. Dane GeoJSON -->
+    <script src="data/wyspy_chlodu.js"></script>
+
+    <style>
+      html,
+      body,
+      #map {
+        width: 100%;
+        height: 100%;
+        padding: 0;
+        margin: 0;
+        font-family: Arial, sans-serif;
+      }
+      .legend {
+        background: white;
+        padding: 10px 14px;
+        border-radius: 6px;
+        box-shadow: 0 0 15px rgba(0, 0, 0, 0.2);
+        line-height: 22px;
+        font-size: 13px;
+        color: #333;
+      }
+      .legend h4 {
+        margin: 0 0 6px 0;
+        font-size: 14px;
+      }
+      .legend i {
+        width: 12px;
+        height: 12px;
+        float: left;
+        margin-right: 8px;
+        margin-top: 4px;
+        border-radius: 50%;
+        border: 1px solid #222;
+      }
+    </style>
+  </head>
+  <body>
+    <div id="map"></div>
+
+    <script>
+      // Inicjalizacja mapy (wyśrodkowana na Polskę)
+      var mymap = L.map("map", { maxZoom: 20 }).setView([52.06, 19.48], 6);
+
+      // --- WARSTWY PODKŁADOWE (TMS oraz WMS GUGiK) ---
+      var OpenStreetMap = L.tileLayer(
+        "https://tile.openstreetmap.org/{z}/{x}/{y}.png",
+        {
+          attribution: "&copy; OpenStreetMap contributors",
+          maxNativeZoom: 19,
+          maxZoom: 20,
+        },
+      );
+
+      var EsriStreet = L.tileLayer(
+        "https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}",
+        {
+          attribution: "&copy; Esri, HERE, Garmin, OpenStreetMap",
+          maxNativeZoom: 18,
+          maxZoom: 20,
+        },
+      ).addTo(mymap);
+
+      var EsriLightGray = L.tileLayer(
+        "https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Light_Gray_Base/MapServer/tile/{z}/{y}/{x}",
+        {
+          attribution: "&copy; Esri, HERE, Garmin, OpenStreetMap",
+          maxNativeZoom: 16,
+          maxZoom: 20,
+        },
+      );
+
+      var OrtoGUGiK = L.tileLayer.wms(
+        "https://mapy.geoportal.gov.pl/wss/service/PZGIK/ORTO/WMS/StandardResolution",
+        {
+          layers: "Raster",
+          format: "image/png",
+          transparent: true,
+          maxZoom: 20,
+          attribution: "&copy; GUGiK (Ortofotomapa)",
+        },
+      );
+
+      // --- FUNKCJE STYLU I ETYKIET ---
+      function getColor(amenity) {
+        if (amenity === "drinking_water") return "#00bcd4"; // cyjan - poidełka
+        if (amenity === "fountain") return "#1565c0"; // ciemny błękit - fontanny
+        if (amenity === "library") return "#2e7d32"; // zieleń - biblioteki
+        return "#757575";
+      }
+
+      function getCategoryName(amenity) {
+        if (amenity === "drinking_water") return "Poidełko (woda pitna)";
+        if (amenity === "fountain") return "Fontanna miejska";
+        if (amenity === "library") return "Biblioteka (chłodne wnętrze)";
+        return "Inny obiekt";
+      }
+
+      // pointToLayer - nadawanie stylu punktom
+      function PTOL(feature, latlng) {
+        var style = {
+          radius: 7,
+          opacity: 1,
+          color: "#111111",
+          weight: 1,
+          fill: true,
+          fillOpacity: 0.9,
+          fillColor: getColor(feature.properties.amenity),
+        };
+        return L.circleMarker(latlng, style);
+      }
+
+      // onEachFeature - popup z atrybutami
+      function OEF(feature, layer) {
+        var props = feature.properties;
+        var nazwa = props.name ? props.name : "Obiekt bez nazwy własnej";
+        var kategoria = getCategoryName(props.amenity);
+        var godziny = props.opening_hours
+          ? "<br><b>Godziny otwarcia:</b> " + props.opening_hours
+          : "";
+        var wozki = props.wheelchair
+          ? "<br><b>Dostępność dla wózków:</b> " + props.wheelchair
+          : "";
+
+        var popupContent =
+          "<b>" +
+          kategoria +
+          "</b><br>" +
+          "<b>Nazwa:</b> " +
+          nazwa +
+          godziny +
+          wozki;
+
+        layer.bindPopup(popupContent);
+      }
+
+      // --- WARSTWY WEKTOROWE + WTYCZKA MARKERCLUSTER ---
+      var poidelkaCluster = L.markerClusterGroup();
+      var poidelkaLayer = L.geoJSON(wyspy_chlodu, {
+        filter: function (feature) {
+          return feature.properties.amenity === "drinking_water";
+        },
+        pointToLayer: PTOL,
+        onEachFeature: OEF,
+      });
+      poidelkaCluster.addLayer(poidelkaLayer).addTo(mymap);
+
+      var fontannyCluster = L.markerClusterGroup();
+      var fontannyLayer = L.geoJSON(wyspy_chlodu, {
+        filter: function (feature) {
+          return feature.properties.amenity === "fountain";
+        },
+        pointToLayer: PTOL,
+        onEachFeature: OEF,
+      });
+      fontannyCluster.addLayer(fontannyLayer).addTo(mymap);
+
+      var bibliotekiCluster = L.markerClusterGroup();
+      var bibliotekiLayer = L.geoJSON(wyspy_chlodu, {
+        filter: function (feature) {
+          return feature.properties.amenity === "library";
+        },
+        pointToLayer: PTOL,
+        onEachFeature: OEF,
+      });
+      bibliotekiCluster.addLayer(bibliotekiLayer).addTo(mymap);
+
+      // --- PANEL WARSTW ---
+      var baseLayers = {
+        OpenStreetMap: OpenStreetMap,
+        "Mapa jasna (Esri Light Gray)": EsriLightGray,
+        "Ortofotomapa (GUGiK WMS)": OrtoGUGiK,
+      };
+
+      var overlays = {
+        "Poidełka (woda pitna)": poidelkaCluster,
+        "Fontanny miejskie": fontannyCluster,
+        "Biblioteki (chłodne wnętrza)": bibliotekiCluster,
+      };
+
+      L.control.layers(baseLayers, overlays).addTo(mymap);
+
+      // --- WTYCZKA GEOCODER (wyszukiwarka miast i adresów) ---
+      L.Control.geocoder({
+        defaultMarkGeocode: true,
+        placeholder: "Szukaj miasta lub ulicy...",
+      }).addTo(mymap);
+
+      // --- PODZIAŁKA I ATRYBUCJA ---
+      L.control.scale({ imperial: false }).addTo(mymap);
+      mymap.attributionControl.setPrefix(
+        '<a href="https://leafletjs.com">Leaflet</a> | Geoportal: Miejskie Wyspy Chłodu',
+      );
+
+      // --- LEGENDA ---
+      var legend = L.control({ position: "bottomright" });
+      legend.onAdd = function (map) {
+        var div = L.DomUtil.create("div", "legend");
+        div.innerHTML =
+          "<h4>Miejskie Wyspy Chłodu</h4>" +
+          '<i style="background: #00bcd4"></i> Poidełka (woda pitna)<br>' +
+          '<i style="background: #1565c0"></i> Fontanny miejskie<br>' +
+          '<i style="background: #2e7d32"></i> Biblioteki (chłodne wnętrza)';
+        return div;
+      };
+      legend.addTo(mymap);
+    </script>
+  </body>
+</html>
