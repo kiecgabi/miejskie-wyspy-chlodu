@@ -4,15 +4,24 @@
     <title>Miejskie Wyspy Chłodu w Polsce</title>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="referrer" content="strict-origin-when-cross-origin" />
 
-    <!-- 1. Biblioteka Leaflet (CSS i JS) -->
+    <!-- fonts (Inter + Plus Jakarta Sans) -->
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap"
+      rel="stylesheet"
+    />
+
+    <!-- biblioteka Leaflet (CSS i JS) -->
     <link
       rel="stylesheet"
       href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"
     />
     <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
 
-    <!-- 2. Wtyczka Leaflet.markercluster (grupowanie punktów) -->
+    <!-- wtyczka Leaflet.markercluster (grupowanie punktów) -->
     <link
       rel="stylesheet"
       href="https://unpkg.com/leaflet.markercluster@1.5.3/dist/MarkerCluster.css"
@@ -23,17 +32,40 @@
     />
     <script src="https://unpkg.com/leaflet.markercluster@1.5.3/dist/leaflet.markercluster.js"></script>
 
-    <!-- 3. Wtyczka Leaflet Control Geocoder (wyszukiwarka miast i adresów) -->
+    <!-- wtyczka Leaflet Control Geocoder (wyszukiwarka miast i adresów) -->
     <link
       rel="stylesheet"
       href="https://unpkg.com/leaflet-control-geocoder@2.4.0/dist/Control.Geocoder.css"
     />
     <script src="https://unpkg.com/leaflet-control-geocoder@2.4.0/dist/Control.Geocoder.js"></script>
 
-    <!-- 4. Dane GeoJSON -->
+    <!-- wczytanie danych GeoJSON zapisanych jako zmienna w pliku JS -->
     <script src="data/wyspy_chlodu.js"></script>
 
     <style>
+      :root {
+        --font-sans:
+          "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto,
+          sans-serif;
+        --font-display: "Plus Jakarta Sans", "Inter", sans-serif;
+        --glass-bg: rgba(255, 255, 255, 0.88);
+        --glass-bg-solid: rgba(255, 255, 255, 0.96);
+        --glass-border: rgba(255, 255, 255, 0.78);
+        --outline-subtle: rgba(15, 23, 42, 0.08);
+        --shadow-soft:
+          0 8px 24px rgba(15, 23, 42, 0.12), 0 2px 6px rgba(15, 23, 42, 0.06);
+        --shadow-hover:
+          0 10px 28px rgba(15, 23, 42, 0.18), 0 3px 8px rgba(15, 23, 42, 0.08);
+        --text-main: #0f172a;
+        --text-muted: #475569;
+        --text-light: #64748b;
+        --color-water: #06b6d4;
+        --color-fountain: #2563eb;
+        --color-library: #059669;
+        --radius-lg: 16px;
+        --radius-md: 12px;
+      }
+
       html,
       body,
       #map {
@@ -41,38 +73,606 @@
         height: 100%;
         padding: 0;
         margin: 0;
-        font-family: Arial, sans-serif;
+        font-family: var(--font-sans);
+        color: var(--text-main);
+        -webkit-font-smoothing: antialiased;
       }
-      .legend {
-        background: white;
-        padding: 10px 14px;
-        border-radius: 6px;
-        box-shadow: 0 0 15px rgba(0, 0, 0, 0.2);
-        line-height: 22px;
+
+      /* Nadpisanie domyślnej czcionki Leaflet */
+      .leaflet-container {
+        font-family: var(--font-sans);
+        background: #e2e8f0;
+      }
+
+      /* --- KARTA TYTUŁOWA --- */
+      .app-brand {
+        position: fixed;
+        top: 14px;
+        left: 16px;
+        z-index: 1050;
+        display: flex;
+        align-items: center;
+        gap: 11px;
+        padding: 9px 16px 9px 10px;
+        background: var(--glass-bg);
+        backdrop-filter: blur(14px);
+        -webkit-backdrop-filter: blur(14px);
+        border: 1px solid var(--glass-border);
+        border-radius: var(--radius-lg);
+        box-shadow: var(--shadow-soft);
+        pointer-events: auto;
+      }
+      .app-brand-icon {
+        width: 36px;
+        height: 36px;
+        border-radius: 11px;
+        background: linear-gradient(135deg, #06b6d4 0%, #2563eb 100%);
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        font-size: 18px;
+        box-shadow: 0 4px 10px rgba(37, 99, 235, 0.28);
+        flex-shrink: 0;
+      }
+      .app-brand-text h1 {
+        margin: 0;
+        font-family: var(--font-display);
+        font-size: 15px;
+        font-weight: 800;
+        letter-spacing: -0.02em;
+        line-height: 1.2;
+        color: var(--text-main);
+      }
+      .app-brand-text p {
+        margin: 2px 0 0 0;
+        font-size: 11.5px;
+        font-weight: 500;
+        color: var(--text-light);
+        line-height: 1.2;
+      }
+
+      /* --- WYSZUKIWARKA NA GÓRZE --- */
+      .leaflet-control-geocoder {
+        position: fixed;
+        top: 14px;
+        left: 50%;
+        transform: translateX(-50%);
+        width: min(410px, calc(100vw - 140px));
+        display: flex;
+        align-items: center;
+        margin: 0 !important;
+        padding: 5px 10px 5px 8px;
+        background: var(--glass-bg-solid);
+        backdrop-filter: blur(14px);
+        -webkit-backdrop-filter: blur(14px);
+        border: 1px solid var(--glass-border) !important;
+        border-radius: 999px !important;
+        box-shadow: var(--shadow-soft) !important;
+        box-sizing: border-box;
+        z-index: 1100;
+        transition:
+          box-shadow 0.2s ease,
+          background-color 0.2s ease;
+      }
+      .leaflet-control-geocoder:focus-within {
+        background: #ffffff;
+        box-shadow:
+          0 0 0 3px rgba(6, 182, 212, 0.22),
+          var(--shadow-hover) !important;
+      }
+      .leaflet-control-geocoder-icon {
+        float: none !important;
+        flex-shrink: 0;
+        width: 34px !important;
+        height: 34px !important;
+        border: none !important;
+        border-radius: 50% !important;
+        background-color: transparent !important;
+        box-shadow: none !important;
+        opacity: 0.65;
+        cursor: pointer;
+        transition:
+          opacity 0.15s ease,
+          background-color 0.15s ease;
+      }
+      .leaflet-control-geocoder-icon:hover {
+        opacity: 1;
+        background-color: rgba(15, 23, 42, 0.06) !important;
+      }
+      .leaflet-control-geocoder-form {
+        display: block !important;
+        flex: 1;
+        padding: 0 !important;
+        margin: 0 !important;
+      }
+      .leaflet-control-geocoder-form input {
+        width: 100% !important;
+        box-sizing: border-box;
+        border: none !important;
+        outline: none !important;
+        background: transparent !important;
+        font-family: var(--font-sans) !important;
+        font-size: 14px !important;
+        font-weight: 500;
+        padding: 7px 12px 7px 6px !important;
+        color: var(--text-main) !important;
+      }
+      .leaflet-control-geocoder-form input::placeholder {
+        color: var(--text-light);
+        font-weight: 400;
+      }
+      .leaflet-control-geocoder-alternatives {
+        position: absolute;
+        top: calc(100% + 8px);
+        left: 0;
+        right: 0;
+        width: auto !important;
+        max-height: 290px;
+        overflow-y: auto;
+        background: var(--glass-bg-solid);
+        backdrop-filter: blur(14px);
+        -webkit-backdrop-filter: blur(14px);
+        border: 1px solid var(--outline-subtle);
+        border-radius: var(--radius-lg);
+        box-shadow: var(--shadow-hover);
+        padding: 6px !important;
+        margin: 0 !important;
+        list-style: none;
+      }
+      .leaflet-control-geocoder-alternatives-minimized {
+        display: none !important;
+      }
+      .leaflet-control-geocoder-alternatives li {
+        padding: 0;
+        border: none !important;
+        border-radius: 10px;
+        overflow: hidden;
+      }
+      .leaflet-control-geocoder-alternatives li a {
+        display: block;
+        padding: 9px 12px;
         font-size: 13px;
-        color: #333;
+        font-weight: 500;
+        color: var(--text-main);
+        text-decoration: none;
+        transition: background-color 0.12s ease;
+      }
+      .leaflet-control-geocoder-alternatives li a:hover,
+      .leaflet-control-geocoder-selected {
+        background-color: #f1f5f9;
+      }
+      .leaflet-control-geocoder-error {
+        position: absolute;
+        top: calc(100% + 8px);
+        left: 0;
+        right: 0;
+        background: var(--glass-bg-solid);
+        border: 1px solid rgba(220, 38, 38, 0.2);
+        border-radius: var(--radius-md);
+        box-shadow: var(--shadow-soft);
+        padding: 10px 14px !important;
+        margin: 0 !important;
+        font-size: 13px;
+        font-weight: 500;
+        color: #b91c1c;
+      }
+      .leaflet-control-geocoder-error:empty {
+        display: none !important;
+      }
+
+      /* --- IKONY OBIEKTÓW NA MAPIE --- */
+      .custom-icon-wrapper {
+        background: transparent;
+        border: none;
+      }
+      .custom-icon-badge {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        width: 34px;
+        height: 34px;
+        background: #ffffff;
+        border: 2.5px solid #334155;
+        border-radius: 50%;
+        box-shadow: 0 4px 12px rgba(15, 23, 42, 0.22);
+        font-size: 17px;
+        line-height: 1;
+        box-sizing: border-box;
+        transition:
+          transform 0.16s cubic-bezier(0.34, 1.56, 0.64, 1),
+          box-shadow 0.16s ease;
+      }
+      .custom-icon-badge:hover {
+        transform: scale(1.2) translateY(-2px);
+        box-shadow: 0 8px 18px rgba(15, 23, 42, 0.28);
+      }
+
+      /* --- KOLOROWE KLASTRY TEMATYCZNE --- */
+      .modern-cluster-wrapper {
+        background: transparent;
+        border: none;
+      }
+      .modern-cluster {
+        width: 100%;
+        height: 100%;
+        border-radius: 50%;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        font-family: var(--font-display);
+        font-size: 13px;
+        font-weight: 700;
+        font-variant-numeric: tabular-nums;
+        color: #ffffff;
+        border: 3px solid rgba(255, 255, 255, 0.92);
+        box-sizing: border-box;
+        transition:
+          transform 0.15s ease,
+          box-shadow 0.15s ease;
+      }
+      .modern-cluster:hover {
+        transform: scale(1.1);
+      }
+      .cluster-water {
+        background: linear-gradient(135deg, #22d3ee 0%, #0891b2 100%);
+        box-shadow:
+          0 0 0 5px rgba(6, 182, 212, 0.24),
+          0 6px 14px rgba(8, 145, 178, 0.35);
+      }
+      .cluster-fountain {
+        background: linear-gradient(135deg, #3b82f6 0%, #1d4ed8 100%);
+        box-shadow:
+          0 0 0 5px rgba(37, 99, 235, 0.24),
+          0 6px 14px rgba(29, 78, 216, 0.35);
+      }
+      .cluster-library {
+        background: linear-gradient(135deg, #10b981 0%, #047857 100%);
+        box-shadow:
+          0 0 0 5px rgba(5, 150, 105, 0.24),
+          0 6px 14px rgba(4, 120, 87, 0.35);
+      }
+
+      /* --- PINEZKA WYSZUKIWARKI --- */
+      .search-pin-wrapper {
+        background: transparent;
+        border: none;
+      }
+      .search-pin-icon {
+        display: flex;
+        align-items: flex-end;
+        justify-content: center;
+        width: 36px;
+        height: 36px;
+        font-size: 32px;
+        line-height: 1;
+        filter: drop-shadow(0 4px 6px rgba(15, 23, 42, 0.35));
+      }
+
+      /* --- PANEL WARSTW --- */
+      .leaflet-top.leaflet-right .leaflet-control-layers {
+        margin: 14px 16px 0 0;
+        border: 1px solid var(--glass-border);
+        border-radius: 14px;
+        background: var(--glass-bg);
+        backdrop-filter: blur(14px);
+        -webkit-backdrop-filter: blur(14px);
+        box-shadow: var(--shadow-soft);
+        transition: box-shadow 0.2s ease;
+      }
+      .leaflet-control-layers-toggle {
+        width: 44px !important;
+        height: 44px !important;
+        border-radius: 14px;
+        background-size: 22px 22px;
+      }
+      .leaflet-control-layers-expanded {
+        padding: 12px 14px !important;
+        min-width: 235px;
+        border-radius: var(--radius-lg) !important;
+        font-family: var(--font-sans);
+        font-size: 13px;
+        color: var(--text-main);
+      }
+      .leaflet-control-layers-base,
+      .leaflet-control-layers-overlays {
+        display: flex;
+        flex-direction: column;
+        gap: 2px;
+      }
+      .leaflet-control-layers-list label {
+        margin: 0 !important;
+        cursor: pointer;
+      }
+      .leaflet-control-layers-list label > div {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        padding: 6px 8px;
+        border-radius: 9px;
+        font-weight: 500;
+        color: var(--text-main);
+        transition: background-color 0.12s ease;
+      }
+      .leaflet-control-layers-list label > div:hover {
+        background-color: rgba(15, 23, 42, 0.06);
+      }
+      .leaflet-control-layers-selector {
+        margin: 0 !important;
+        top: 0 !important;
+        width: 15px;
+        height: 15px;
+        accent-color: #0284c7;
+        cursor: pointer;
+      }
+      .leaflet-control-layers-separator {
+        border-top: 1px solid var(--outline-subtle) !important;
+        margin: 8px 4px !important;
+      }
+
+      /* --- PRZYCISKI PRZYBLIŻANIA --- */
+      .leaflet-bottom.leaflet-right .leaflet-control-zoom {
+        margin: 0 16px 10px 0;
+        border: 1px solid var(--glass-border);
+        border-radius: 14px;
+        overflow: hidden;
+        box-shadow: var(--shadow-soft);
+        background: var(--glass-bg);
+        backdrop-filter: blur(14px);
+        -webkit-backdrop-filter: blur(14px);
+      }
+      .leaflet-control-zoom a {
+        width: 38px !important;
+        height: 38px !important;
+        line-height: 36px !important;
+        background: transparent !important;
+        color: var(--text-main) !important;
+        font-family: var(--font-display) !important;
+        font-size: 19px !important;
+        font-weight: 600 !important;
+        border-bottom: 1px solid var(--outline-subtle) !important;
+        transition: background-color 0.15s ease;
+      }
+      .leaflet-control-zoom a:last-child {
+        border-bottom: none !important;
+      }
+      .leaflet-control-zoom a:hover {
+        background: rgba(15, 23, 42, 0.06) !important;
+      }
+
+      /* --- LEGENDA --- */
+      .leaflet-bottom.leaflet-left .legend {
+        margin: 0 0 8px 16px;
+        min-width: 245px;
+        background: var(--glass-bg);
+        backdrop-filter: blur(14px);
+        -webkit-backdrop-filter: blur(14px);
+        border: 1px solid var(--glass-border);
+        padding: 13px 15px;
+        border-radius: var(--radius-lg);
+        box-shadow: var(--shadow-soft);
+        font-size: 13px;
+        color: var(--text-main);
       }
       .legend h4 {
-        margin: 0 0 6px 0;
-        font-size: 14px;
+        margin: 0 0 10px 0;
+        font-family: var(--font-display);
+        font-size: 12px;
+        font-weight: 700;
+        text-transform: uppercase;
+        letter-spacing: 0.06em;
+        color: var(--text-light);
       }
-      .legend i {
-        width: 12px;
-        height: 12px;
-        float: left;
-        margin-right: 8px;
-        margin-top: 4px;
+      .legend-item {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+        margin-bottom: 8px;
+      }
+      .legend-item:last-child {
+        margin-bottom: 0;
+      }
+      .legend-left {
+        display: flex;
+        align-items: center;
+        gap: 9px;
+        font-weight: 500;
+      }
+      .legend-icon {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        width: 26px;
+        height: 26px;
+        background: #ffffff;
+        border: 2px solid #334155;
         border-radius: 50%;
-        border: 1px solid #222;
+        font-size: 14px;
+        line-height: 1;
+        box-shadow: 0 2px 6px rgba(15, 23, 42, 0.12);
+        box-sizing: border-box;
+        flex-shrink: 0;
+      }
+      .legend-count {
+        font-family: var(--font-display);
+        font-size: 11.5px;
+        font-weight: 700;
+        font-variant-numeric: tabular-nums;
+        padding: 2px 8px;
+        border-radius: 999px;
+        background: rgba(15, 23, 42, 0.06);
+        color: var(--text-muted);
+      }
+
+      /* --- PODZIAŁKA I ATRYBUCJA --- */
+      .leaflet-bottom.leaflet-left .leaflet-control-scale {
+        margin: 0 0 14px 16px;
+      }
+      .leaflet-control-scale-line {
+        background: var(--glass-bg) !important;
+        backdrop-filter: blur(10px);
+        -webkit-backdrop-filter: blur(10px);
+        border: 1.5px solid #334155 !important;
+        border-top: none !important;
+        border-radius: 0 0 4px 4px;
+        font-family: var(--font-sans) !important;
+        font-size: 11px !important;
+        font-weight: 600 !important;
+        color: var(--text-main) !important;
+        padding: 2px 7px 1px 7px !important;
+      }
+      .leaflet-control-attribution {
+        background: rgba(255, 255, 255, 0.8) !important;
+        backdrop-filter: blur(8px);
+        -webkit-backdrop-filter: blur(8px);
+        border-radius: 10px 0 0 0;
+        padding: 3px 10px !important;
+        font-family: var(--font-sans) !important;
+        font-size: 11px !important;
+        color: var(--text-muted) !important;
+      }
+      .leaflet-control-attribution a {
+        color: #0369a1 !important;
+        text-decoration: none;
+        font-weight: 500;
+      }
+      .leaflet-control-attribution a:hover {
+        text-decoration: underline;
+      }
+
+      /* --- POPUP --- */
+      .leaflet-popup-content-wrapper {
+        border-radius: var(--radius-lg) !important;
+        background: var(--glass-bg-solid) !important;
+        backdrop-filter: blur(14px);
+        -webkit-backdrop-filter: blur(14px);
+        border: 1px solid var(--outline-subtle);
+        box-shadow: var(--shadow-hover) !important;
+        padding: 2px !important;
+      }
+      .leaflet-popup-content {
+        margin: 14px 16px !important;
+        font-family: var(--font-sans);
+        min-width: 210px;
+        max-width: 280px;
+      }
+      .leaflet-popup-tip {
+        background: var(--glass-bg-solid) !important;
+        box-shadow: 0 4px 10px rgba(15, 23, 42, 0.12) !important;
+      }
+      .leaflet-popup-close-button {
+        top: 8px !important;
+        right: 8px !important;
+        width: 24px !important;
+        height: 24px !important;
+        border-radius: 50%;
+        font-size: 18px !important;
+        line-height: 22px !important;
+        color: var(--text-light) !important;
+        transition:
+          background-color 0.15s ease,
+          color 0.15s ease;
+      }
+      .leaflet-popup-close-button:hover {
+        background: rgba(15, 23, 42, 0.08) !important;
+        color: var(--text-main) !important;
+      }
+      .popup-badge {
+        display: inline-flex;
+        align-items: center;
+        gap: 5px;
+        padding: 3px 9px;
+        border-radius: 999px;
+        font-size: 11px;
+        font-weight: 700;
+        letter-spacing: 0.01em;
+        margin-bottom: 8px;
+      }
+      .popup-badge.drinking_water {
+        background: rgba(6, 182, 212, 0.14);
+        color: #0e7490;
+      }
+      .popup-badge.fountain {
+        background: rgba(37, 99, 235, 0.13);
+        color: #1d4ed8;
+      }
+      .popup-badge.library {
+        background: rgba(5, 150, 105, 0.13);
+        color: #047857;
+      }
+      .popup-badge.search {
+        background: rgba(239, 68, 68, 0.12);
+        color: #b91c1c;
+      }
+      .popup-title {
+        font-family: var(--font-display);
+        font-size: 15px;
+        font-weight: 700;
+        line-height: 1.3;
+        color: var(--text-main);
+        margin-bottom: 6px;
+      }
+      .popup-meta {
+        display: flex;
+        flex-direction: column;
+        gap: 4px;
+        padding-top: 7px;
+        border-top: 1px solid var(--outline-subtle);
+        font-size: 12.5px;
+        color: var(--text-muted);
+        line-height: 1.4;
+      }
+      .popup-meta strong {
+        color: var(--text-main);
+        font-weight: 600;
+      }
+
+      /* --- RESPONSYWNOŚĆ --- */
+      @media (max-width: 960px) {
+        .app-brand {
+          display: none;
+        }
+        .leaflet-control-geocoder {
+          left: 12px;
+          transform: none;
+          width: calc(100vw - 82px);
+        }
+        .leaflet-top.leaflet-right .leaflet-control-layers {
+          margin: 14px 12px 0 0;
+        }
+        .leaflet-bottom.leaflet-left .legend {
+          min-width: 210px;
+          margin: 0 0 8px 12px;
+          padding: 10px 12px;
+          font-size: 12px;
+        }
+        .leaflet-bottom.leaflet-left .leaflet-control-scale {
+          margin: 0 0 12px 12px;
+        }
+        .leaflet-bottom.leaflet-right .leaflet-control-zoom {
+          margin: 0 12px 8px 0;
+        }
       }
     </style>
   </head>
   <body>
+    <!-- Karta tytułowa portalu -->
+    <header class="app-brand">
+      <div class="app-brand-icon">❄️</div>
+      <div class="app-brand-text">
+        <h1>Miejskie Wyspy Chłodu</h1>
+        <p>10 największych miast Polski</p>
+      </div>
+    </header>
+
     <div id="map"></div>
 
     <script>
-      // Inicjalizacja mapy (wyśrodkowana na Polskę)
-      var mymap = L.map("map", { maxZoom: 20 }).setView([52.06, 19.48], 6);
+      // Inicjalizacja mapy
+      var mymap = L.map("map", {
+        maxZoom: 20,
+        zoomControl: false,
+      }).setView([52.06, 19.48], 6);
 
       // --- WARSTWY PODKŁADOWE (TMS oraz WMS GUGiK) ---
       var OpenStreetMap = L.tileLayer(
@@ -82,7 +682,7 @@
           maxNativeZoom: 19,
           maxZoom: 20,
         },
-      );
+      ).addTo(mymap);
 
       var EsriStreet = L.tileLayer(
         "https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}",
@@ -91,7 +691,7 @@
           maxNativeZoom: 18,
           maxZoom: 20,
         },
-      ).addTo(mymap);
+      );
 
       var EsriLightGray = L.tileLayer(
         "https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Light_Gray_Base/MapServer/tile/{z}/{y}/{x}",
@@ -113,12 +713,27 @@
         },
       );
 
-      // --- FUNKCJE STYLU I ETYKIET ---
+      // --- FUNKCJE POMOCNICZE, STYLIZACJA, IKONY I DYMKI ---
+      function escapeHtml(value) {
+        return String(value)
+          .replace(/&/g, "&amp;")
+          .replace(/</g, "&lt;")
+          .replace(/>/g, "&gt;")
+          .replace(/"/g, "&quot;");
+      }
+
       function getColor(amenity) {
-        if (amenity === "drinking_water") return "#00bcd4"; // cyjan - poidełka
-        if (amenity === "fountain") return "#1565c0"; // ciemny błękit - fontanny
-        if (amenity === "library") return "#2e7d32"; // zieleń - biblioteki
-        return "#757575";
+        if (amenity === "drinking_water") return "#06b6d4"; // cyjan - poidełka
+        if (amenity === "fountain") return "#2563eb"; // błękit - fontanny
+        if (amenity === "library") return "#059669"; // szmaragd - biblioteki
+        return "#64748b";
+      }
+
+      function getIconSymbol(amenity) {
+        if (amenity === "drinking_water") return "💧";
+        if (amenity === "fountain") return "⛲";
+        if (amenity === "library") return "📚";
+        return "📍";
       }
 
       function getCategoryName(amenity) {
@@ -128,46 +743,93 @@
         return "Inny obiekt";
       }
 
-      // pointToLayer - nadawanie stylu punktom
-      function PTOL(feature, latlng) {
-        var style = {
-          radius: 7,
-          opacity: 1,
-          color: "#111111",
-          weight: 1,
-          fill: true,
-          fillOpacity: 0.9,
-          fillColor: getColor(feature.properties.amenity),
+      function translateWheelchair(val) {
+        if (val === "yes") return "tak";
+        if (val === "no") return "nie";
+        if (val === "limited") return "ograniczona";
+        return escapeHtml(val);
+      }
+
+      // Ikony klastrów dopasowane kolorystycznie do kategorii
+      function createClusterIcon(clusterClass) {
+        return function (cluster) {
+          var count = cluster.getChildCount();
+          var size = count < 10 ? 36 : count < 100 ? 42 : 48;
+          return L.divIcon({
+            html:
+              '<div class="modern-cluster ' +
+              clusterClass +
+              '"><span>' +
+              count +
+              "</span></div>",
+            className: "modern-cluster-wrapper",
+            iconSize: L.point(size, size),
+          });
         };
-        return L.circleMarker(latlng, style);
+      }
+
+      // pointToLayer - marker z własną ikoną (L.divIcon)
+      function PTOL(feature, latlng) {
+        var amenity = feature.properties.amenity;
+        var customIcon = L.divIcon({
+          className: "custom-icon-wrapper",
+          html:
+            '<div class="custom-icon-badge" style="border-color: ' +
+            getColor(amenity) +
+            ';">' +
+            getIconSymbol(amenity) +
+            "</div>",
+          iconSize: [34, 34],
+          iconAnchor: [17, 17],
+          popupAnchor: [0, -18],
+        });
+        return L.marker(latlng, { icon: customIcon });
       }
 
       // onEachFeature - popup z atrybutami
       function OEF(feature, layer) {
-        var props = feature.properties;
-        var nazwa = props.name ? props.name : "Obiekt bez nazwy własnej";
-        var kategoria = getCategoryName(props.amenity);
-        var godziny = props.opening_hours
-          ? "<br><b>Godziny otwarcia:</b> " + props.opening_hours
-          : "";
-        var wozki = props.wheelchair
-          ? "<br><b>Dostępność dla wózków:</b> " + props.wheelchair
-          : "";
+        var props = feature.properties || {};
+        var amenity = props.amenity || "";
+        var nazwa = props.name
+          ? escapeHtml(props.name)
+          : "Obiekt bez nazwy własnej";
+        var kategoria = getCategoryName(amenity);
+        var badgeSymbol = getIconSymbol(amenity);
+
+        var metaRows = "";
+        if (props.opening_hours) {
+          metaRows +=
+            "<div><strong>🕒 Godziny otwarcia:</strong> " +
+            escapeHtml(props.opening_hours) +
+            "</div>";
+        }
+        if (props.wheelchair) {
+          metaRows +=
+            "<div><strong>♿ Dostępność dla wózków:</strong> " +
+            translateWheelchair(props.wheelchair) +
+            "</div>";
+        }
 
         var popupContent =
-          "<b>" +
+          '<div class="popup-badge ' +
+          amenity +
+          '">' +
+          badgeSymbol +
+          " " +
           kategoria +
-          "</b><br>" +
-          "<b>Nazwa:</b> " +
+          "</div>" +
+          '<div class="popup-title">' +
           nazwa +
-          godziny +
-          wozki;
+          "</div>" +
+          (metaRows ? '<div class="popup-meta">' + metaRows + "</div>" : "");
 
         layer.bindPopup(popupContent);
       }
 
       // --- WARSTWY WEKTOROWE + WTYCZKA MARKERCLUSTER ---
-      var poidelkaCluster = L.markerClusterGroup();
+      var poidelkaCluster = L.markerClusterGroup({
+        iconCreateFunction: createClusterIcon("cluster-water"),
+      });
       var poidelkaLayer = L.geoJSON(wyspy_chlodu, {
         filter: function (feature) {
           return feature.properties.amenity === "drinking_water";
@@ -177,7 +839,9 @@
       });
       poidelkaCluster.addLayer(poidelkaLayer).addTo(mymap);
 
-      var fontannyCluster = L.markerClusterGroup();
+      var fontannyCluster = L.markerClusterGroup({
+        iconCreateFunction: createClusterIcon("cluster-fountain"),
+      });
       var fontannyLayer = L.geoJSON(wyspy_chlodu, {
         filter: function (feature) {
           return feature.properties.amenity === "fountain";
@@ -187,7 +851,9 @@
       });
       fontannyCluster.addLayer(fontannyLayer).addTo(mymap);
 
-      var bibliotekiCluster = L.markerClusterGroup();
+      var bibliotekiCluster = L.markerClusterGroup({
+        iconCreateFunction: createClusterIcon("cluster-library"),
+      });
       var bibliotekiLayer = L.geoJSON(wyspy_chlodu, {
         filter: function (feature) {
           return feature.properties.amenity === "library";
@@ -200,6 +866,7 @@
       // --- PANEL WARSTW ---
       var baseLayers = {
         OpenStreetMap: OpenStreetMap,
+        "Mapa drogowa (Esri)": EsriStreet,
         "Mapa jasna (Esri Light Gray)": EsriLightGray,
         "Ortofotomapa (GUGiK WMS)": OrtoGUGiK,
       };
@@ -212,27 +879,108 @@
 
       L.control.layers(baseLayers, overlays).addTo(mymap);
 
-      // --- WTYCZKA GEOCODER (wyszukiwarka miast i adresów) ---
-      L.Control.geocoder({
-        defaultMarkGeocode: true,
-        placeholder: "Szukaj miasta lub ulicy...",
-      }).addTo(mymap);
+      // --- WTYCZKA GEOCODER ---
+      var searchPinIcon = L.divIcon({
+        className: "search-pin-wrapper",
+        html: '<div class="search-pin-icon">📍</div>',
+        iconSize: [36, 36],
+        iconAnchor: [18, 34],
+        popupAnchor: [0, -34],
+      });
 
-      // --- PODZIAŁKA I ATRYBUCJA ---
-      L.control.scale({ imperial: false }).addTo(mymap);
+      var searchMarker = null;
+      var searchTimer = null;
+
+      function clearSearchMarker() {
+        if (searchTimer) {
+          clearTimeout(searchTimer);
+          searchTimer = null;
+        }
+        if (searchMarker) {
+          var markerToRemove = searchMarker;
+          searchMarker = null;
+          mymap.removeLayer(markerToRemove);
+        }
+      }
+
+      L.Control.geocoder({
+        defaultMarkGeocode: false,
+        collapsed: false,
+        placeholder: "Szukaj miasta lub ulicy...",
+      })
+        .on("markgeocode", function (e) {
+          if (e.geocode.bbox) {
+            mymap.fitBounds(e.geocode.bbox, { maxZoom: 17 });
+          } else {
+            mymap.setView(e.geocode.center, 16);
+          }
+
+          clearSearchMarker();
+
+          var searchPopup =
+            '<div class="popup-badge search">📍 Wyszukana lokalizacja</div>' +
+            '<div class="popup-title" style="font-size: 13.5px; margin-bottom: 0;">' +
+            escapeHtml(e.geocode.name) +
+            "</div>";
+
+          searchMarker = L.marker(e.geocode.center, { icon: searchPinIcon })
+            .bindPopup(searchPopup)
+            .on("popupclose", clearSearchMarker)
+            .addTo(mymap)
+            .openPopup();
+
+          searchTimer = setTimeout(clearSearchMarker, 5000);
+        })
+        .addTo(mymap);
+
+      // --- PRZYCISKI ZOOM, PODZIAŁKA I ATRYBUCJA ---
+      L.control
+        .zoom({
+          position: "bottomright",
+          zoomInTitle: "Przybliż",
+          zoomOutTitle: "Oddal",
+        })
+        .addTo(mymap);
+
+      L.control
+        .scale({
+          imperial: false,
+          position: "bottomleft",
+        })
+        .addTo(mymap);
+
       mymap.attributionControl.setPrefix(
         '<a href="https://leafletjs.com">Leaflet</a> | Geoportal: Miejskie Wyspy Chłodu',
       );
 
-      // --- LEGENDA ---
-      var legend = L.control({ position: "bottomright" });
+      // --- LEGENDA Z LICZBĄ OBIEKTÓW ---
+      var waterCount = poidelkaLayer.getLayers().length;
+      var fountainCount = fontannyLayer.getLayers().length;
+      var libraryCount = bibliotekiLayer.getLayers().length;
+
+      var legend = L.control({ position: "bottomleft" });
       legend.onAdd = function (map) {
         var div = L.DomUtil.create("div", "legend");
         div.innerHTML =
-          "<h4>Miejskie Wyspy Chłodu</h4>" +
-          '<i style="background: #00bcd4"></i> Poidełka (woda pitna)<br>' +
-          '<i style="background: #1565c0"></i> Fontanny miejskie<br>' +
-          '<i style="background: #2e7d32"></i> Biblioteki (chłodne wnętrza)';
+          "<h4>Legenda</h4>" +
+          '<div class="legend-item">' +
+          '<span class="legend-left"><span class="legend-icon" style="border-color: #06b6d4;">💧</span> Poidełka (woda pitna)</span>' +
+          '<span class="legend-count">' +
+          waterCount +
+          "</span>" +
+          "</div>" +
+          '<div class="legend-item">' +
+          '<span class="legend-left"><span class="legend-icon" style="border-color: #2563eb;">⛲</span> Fontanny miejskie</span>' +
+          '<span class="legend-count">' +
+          fountainCount +
+          "</span>" +
+          "</div>" +
+          '<div class="legend-item">' +
+          '<span class="legend-left"><span class="legend-icon" style="border-color: #059669;">📚</span> Biblioteki (chłodne wnętrza)</span>' +
+          '<span class="legend-count">' +
+          libraryCount +
+          "</span>" +
+          "</div>";
         return div;
       };
       legend.addTo(mymap);
